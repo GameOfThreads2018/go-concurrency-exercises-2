@@ -34,8 +34,12 @@ import (
 // TODO: Implement using select to return whichever channel produces a value first
 // If both are ready simultaneously, either is acceptable.
 func FirstResponse(ch1, ch2 <-chan string) string {
-	// YOUR CODE HERE
-	return ""
+	select {
+	case val := <-ch1:
+		return val
+	case val2 := <-ch2:
+		return val2
+	}
 }
 
 // MergeChannels combines two channels into one output channel.
@@ -44,17 +48,39 @@ func FirstResponse(ch1, ch2 <-chan string) string {
 // TODO: Implement this to:
 // 1. Create an output channel
 // 2. Launch a goroutine that:
-//    - Uses select in a loop to receive from either ch1 or ch2
-//    - Sends received values to output
-//    - Handles closure of both channels properly
-//    - Closes output when BOTH inputs are closed
+//   - Uses select in a loop to receive from either ch1 or ch2
+//   - Sends received values to output
+//   - Handles closure of both channels properly
+//   - Closes output when BOTH inputs are closed
+//
 // 3. Return the output channel
 //
 // HINT: You need to track which channels are still open. A nil channel
 // in select is never ready - use this to "disable" closed channels.
 func MergeChannels(ch1, ch2 <-chan int) <-chan int {
-	// YOUR CODE HERE
-	return nil
+	outCh := make(chan int)
+	go func() {
+		defer close(outCh)
+		for ch1 != nil || ch2 != nil {
+			select {
+			case val, ok := <-ch1:
+				if !ok {
+					ch1 = nil
+					continue
+				} else {
+					outCh <- val
+				}
+			case val2, ok := <-ch2:
+				if !ok {
+					ch2 = nil
+					continue
+				} else {
+					outCh <- val2
+				}
+			}
+		}
+	}()
+	return outCh
 }
 
 // =============================================================================
@@ -66,8 +92,12 @@ func MergeChannels(ch1, ch2 <-chan int) <-chan int {
 //
 // TODO: Use select with time.After to implement timeout
 func ReceiveWithTimeout(ch <-chan int, timeout time.Duration) (int, bool) {
-	// YOUR CODE HERE
-	return 0, false
+	select {
+	case val, ok := <-ch:
+		return val, ok
+	case <-time.After(timeout):
+		return 0, false
+	}
 }
 
 // ReceiveWithDeadline receives until a specific time.
@@ -76,8 +106,20 @@ func ReceiveWithTimeout(ch <-chan int, timeout time.Duration) (int, bool) {
 // TODO: Implement using time.After calculated from deadline
 // HINT: time.Until(deadline) gives remaining duration
 func ReceiveWithDeadline(ch <-chan int, deadline time.Time) []int {
-	// YOUR CODE HERE
-	return nil
+	resArr := []int{}
+	for ch != nil {
+		select {
+		case val, ok := <-ch:
+			if ok {
+				resArr = append(resArr, val)
+			} else {
+				continue
+			}
+		case <-time.After(time.Until(deadline)):
+			return resArr
+		}
+	}
+	return resArr
 }
 
 // PeriodicTask runs a function periodically until done is closed.
@@ -86,8 +128,18 @@ func ReceiveWithDeadline(ch <-chan int, deadline time.Time) []int {
 // Call fn() every interval, stop when done is closed
 // Return the number of times fn was called
 func PeriodicTask(fn func(), interval time.Duration, done <-chan struct{}) int {
-	// YOUR CODE HERE
-	return 0
+	ticker := time.NewTicker(interval)
+	defer ticker.Stop()
+	counter := 0
+	for {
+		select {
+		case <-done:
+			return counter
+		case <-ticker.C:
+			counter++
+			fn()
+		}
+	}
 }
 
 // =============================================================================
@@ -99,8 +151,12 @@ func PeriodicTask(fn func(), interval time.Duration, done <-chan struct{}) int {
 //
 // TODO: Use select with default to make non-blocking send
 func TrySend(ch chan<- int, value int) bool {
-	// YOUR CODE HERE
-	return false
+	select {
+	case ch <- value:
+		return true
+	default:
+		return false
+	}
 }
 
 // TryReceive attempts to receive without blocking.
@@ -108,8 +164,12 @@ func TrySend(ch chan<- int, value int) bool {
 //
 // TODO: Use select with default to make non-blocking receive
 func TryReceive(ch <-chan int) (int, bool) {
-	// YOUR CODE HERE
-	return 0, false
+	select {
+	case val, ok := <-ch:
+		return val, ok
+	default:
+		return 0, false
+	}
 }
 
 // DrainChannel empties a channel without blocking.
@@ -117,8 +177,19 @@ func TryReceive(ch <-chan int) (int, bool) {
 //
 // TODO: Loop with TryReceive until channel is empty
 func DrainChannel(ch <-chan int) []int {
-	// YOUR CODE HERE
-	return nil
+	resArr := []int{}
+	for {
+		select {
+		case val, ok := <-ch:
+			if ok {
+				resArr = append(resArr, val)
+			} else {
+				return resArr
+			}
+		default:
+			return resArr
+		}
+	}
 }
 
 // =============================================================================
@@ -142,7 +213,17 @@ func DrainChannel(ch <-chan int) []int {
 // then fall back to blocking select on both
 func PriorityReceive(highPriority, lowPriority <-chan int) (int, string) {
 	// YOUR CODE HERE
-	return 0, ""
+	select {
+	case v := <-highPriority:
+		return v, "high"
+	default:
+		select {
+		case a := <-highPriority:
+			return a, "high"
+		case a := <-lowPriority:
+			return a, "low"
+		}
+	}
 }
 
 // =============================================================================
@@ -155,8 +236,9 @@ func PriorityReceive(highPriority, lowPriority <-chan int) (int, string) {
 // TODO: This is tricky! You need to:
 // 1. Use an internal buffer (slice)
 // 2. select should try to:
-//    - Receive from input (if not closed) -> add to buffer
-//    - Send to output (if buffer not empty) -> remove from buffer
+//   - Receive from input (if not closed) -> add to buffer
+//   - Send to output (if buffer not empty) -> remove from buffer
+//
 // 3. Handle input closure and drain buffer before returning
 //
 // HINT: You can conditionally enable select cases using nil channels
