@@ -39,8 +39,6 @@ func FirstResponse(ch1, ch2 <-chan string) string {
 		return val
 	case val2 := <-ch2:
 		return val2
-	default:
-		return ""
 	}
 }
 
@@ -67,12 +65,14 @@ func MergeChannels(ch1, ch2 <-chan int) <-chan int {
 			select {
 			case val, ok := <-ch1:
 				if !ok {
+					ch1 = nil
 					continue
 				} else {
 					outCh <- val
 				}
 			case val2, ok := <-ch2:
 				if !ok {
+					ch2 = nil
 					continue
 				} else {
 					outCh <- val2
@@ -131,7 +131,7 @@ func PeriodicTask(fn func(), interval time.Duration, done <-chan struct{}) int {
 	ticker := time.NewTicker(interval)
 	defer ticker.Stop()
 	counter := 0
-	for done != nil {
+	for {
 		select {
 		case <-done:
 			return counter
@@ -140,7 +140,6 @@ func PeriodicTask(fn func(), interval time.Duration, done <-chan struct{}) int {
 			fn()
 		}
 	}
-	return counter
 }
 
 // =============================================================================
@@ -152,8 +151,12 @@ func PeriodicTask(fn func(), interval time.Duration, done <-chan struct{}) int {
 //
 // TODO: Use select with default to make non-blocking send
 func TrySend(ch chan<- int, value int) bool {
-	// YOUR CODE HERE
-	return false
+	select {
+	case ch <- value:
+		return true
+	default:
+		return false
+	}
 }
 
 // TryReceive attempts to receive without blocking.
@@ -161,8 +164,12 @@ func TrySend(ch chan<- int, value int) bool {
 //
 // TODO: Use select with default to make non-blocking receive
 func TryReceive(ch <-chan int) (int, bool) {
-	// YOUR CODE HERE
-	return 0, false
+	select {
+	case val := <-ch:
+		return val, true
+	default:
+		return 0, false
+	}
 }
 
 // DrainChannel empties a channel without blocking.
@@ -170,8 +177,19 @@ func TryReceive(ch <-chan int) (int, bool) {
 //
 // TODO: Loop with TryReceive until channel is empty
 func DrainChannel(ch <-chan int) []int {
-	// YOUR CODE HERE
-	return nil
+	resArr := []int{}
+	for {
+		select {
+		case val, ok := <-ch:
+			if ok {
+				resArr = append(resArr, val)
+			} else {
+				continue
+			}
+		default:
+			return resArr
+		}
+	}
 }
 
 // =============================================================================
@@ -195,7 +213,17 @@ func DrainChannel(ch <-chan int) []int {
 // then fall back to blocking select on both
 func PriorityReceive(highPriority, lowPriority <-chan int) (int, string) {
 	// YOUR CODE HERE
-	return 0, ""
+	select {
+	case v := <-highPriority:
+		return v, "high"
+	default:
+		select {
+		case a := <-highPriority:
+			return a, "high"
+		case a := <-lowPriority:
+			return a, "high"
+		}
+	}
 }
 
 // =============================================================================
