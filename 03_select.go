@@ -165,8 +165,8 @@ func TrySend(ch chan<- int, value int) bool {
 // TODO: Use select with default to make non-blocking receive
 func TryReceive(ch <-chan int) (int, bool) {
 	select {
-	case val := <-ch:
-		return val, true
+	case val, ok := <-ch:
+		return val, ok
 	default:
 		return 0, false
 	}
@@ -184,7 +184,7 @@ func DrainChannel(ch <-chan int) []int {
 			if ok {
 				resArr = append(resArr, val)
 			} else {
-				continue
+				return resArr
 			}
 		default:
 			return resArr
@@ -221,7 +221,7 @@ func PriorityReceive(highPriority, lowPriority <-chan int) (int, string) {
 		case a := <-highPriority:
 			return a, "high"
 		case a := <-lowPriority:
-			return a, "high"
+			return a, "low"
 		}
 	}
 }
