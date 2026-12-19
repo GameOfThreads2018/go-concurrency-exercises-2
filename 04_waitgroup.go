@@ -28,16 +28,29 @@ import (
 // TODO: Implement this function to:
 // 1. Create a WaitGroup
 // 2. For each element in nums, launch a goroutine that:
-//    - Calls fn(num)
-//    - Safely adds result to a shared sum (you'll need a mutex!)
-//    - Calls Done() when finished
+//   - Calls fn(num)
+//   - Safely adds result to a shared sum (you'll need a mutex!)
+//   - Calls Done() when finished
+//
 // 3. Wait for all goroutines to complete
 // 4. Return the sum
 //
 // QUESTION: What happens if you call wg.Add(1) inside the goroutine instead of before?
 func ConcurrentSum(nums []int, fn func(int) int) int {
-	// YOUR CODE HERE
-	return 0
+	var wg sync.WaitGroup
+	var mutx sync.Mutex
+	sum := 0
+
+	for _, element := range nums {
+		wg.Go(func() {
+			res := fn(element)
+			mutx.Lock()
+			sum += res
+			mutx.Unlock()
+		})
+	}
+	wg.Wait()
+	return sum
 }
 
 // FetchAll simulates fetching data from multiple URLs concurrently.
@@ -51,8 +64,20 @@ func ConcurrentSum(nums []int, fn func(int) int) int {
 //
 // HINT: Maps are not goroutine-safe, protect with mutex or use sync.Map
 func FetchAll(urls []string, fetcher func(string) string) map[string]string {
-	// YOUR CODE HERE
-	return nil
+	var wg sync.WaitGroup
+	var mutx sync.Mutex
+	resMap := make(map[string]string)
+
+	for _, url := range urls {
+		wg.Go(func() {
+			fetchRes := fetcher(url)
+			mutx.Lock()
+			resMap[url] = fetchRes
+			mutx.Unlock()
+		})
+	}
+	wg.Wait()
+	return resMap
 }
 
 // =============================================================================
@@ -70,7 +95,21 @@ func FetchAll(urls []string, fetcher func(string) string) map[string]string {
 // QUESTION: Why process in batches instead of all at once?
 func ProcessBatches(items []int, batchSize int, process func(int) int) []int {
 	// YOUR CODE HERE
-	return nil
+	var wg sync.WaitGroup
+	res := []int{}
+	for i := 0; i < len(items); i += batchSize {
+		defer wg.Done()
+		batchEnd := i + batchSize
+		batchEnd = min(batchEnd, len(items))
+		wg.Add(1)
+		go func(chunk []int) {
+			for _, ele := range chunk {
+				res = append(res, ele)
+			}
+		}(items[i:batchEnd])
+		wg.Wait()
+	}
+	return res
 }
 
 // WaitGroupReuse demonstrates proper WaitGroup reuse.
